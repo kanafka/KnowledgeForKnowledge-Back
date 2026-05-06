@@ -126,8 +126,6 @@ public class LoginCommandHandlerTests
         var hasher = new Mock<IPasswordHasher>();
         hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(true);
         var telegram = new Mock<ITelegramService>();
-        telegram.Setup(t => t.SendOtpAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
 
         var handler = CreateHandler(ctx, hasher.Object, telegram.Object);
         var result = await handler.Handle(new LoginCommand(account.Login, "pass"), CancellationToken.None);
@@ -203,37 +201,5 @@ public class LoginCommandHandlerTests
         var result = await handler.Handle(new LoginCommand(account.Login, "pass"), CancellationToken.None);
 
         result.TelegramLinkToken.Should().Be("EXISTING1");
-    }
-
-    [Fact]
-    public async Task Handle_RequireTelegramOtp_ResolvesStartTokenAndReturnsOtp()
-    {
-        var ctx = TestDbContext.Create();
-        var account = Fakes.Account(telegramId: null);
-        account.TelegramLinkToken = "LINK1234";
-        ctx.Accounts.Add(account);
-        await ctx.SaveChangesAsync();
-
-        var hasher = new Mock<IPasswordHasher>();
-        hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(true);
-
-        var telegram = new Mock<ITelegramService>();
-        telegram.Setup(t => t.TryResolveChatIdByStartTokenAsync("LINK1234", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("784967113");
-        telegram.Setup(t => t.SendOtpAsync("784967113", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        var handler = CreateHandler(ctx, hasher.Object, telegram.Object);
-        var result = await handler.Handle(new LoginCommand(account.Login, "pass", RequireTelegramOtp: true), CancellationToken.None);
-
-        result.RequiresOtp.Should().BeTrue();
-        result.RequiresTelegramLink.Should().BeFalse();
-        result.SessionId.Should().NotBeNullOrWhiteSpace();
-
-        var updated = await ctx.Accounts.FindAsync(account.AccountID);
-        updated!.TelegramID.Should().Be("784967113");
-        updated.TelegramLinkToken.Should().BeNull();
-        telegram.Verify(t => t.TryResolveChatIdByStartTokenAsync("LINK1234", It.IsAny<CancellationToken>()), Times.Once);
-        telegram.Verify(t => t.SendOtpAsync("784967113", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }
